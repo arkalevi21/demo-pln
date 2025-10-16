@@ -6,8 +6,10 @@
   <title>Pusat Komando Gangguan Jaringan PLN</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/date-fns@2/index.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-  
+
   <style>
     @import url("https://rsms.me/inter/inter.css");
     
@@ -95,7 +97,6 @@
 
 <body class="bg-gray-50 text-gray-800">
   
-  <!-- ========== HEADER ========== -->
   <header class="pln-gradient text-white shadow-md">
     <div class="container mx-auto px-4 py-4 flex items-center justify-between">
       <div class="flex items-center space-x-4">
@@ -123,11 +124,9 @@
     </div>
   </header>
 
-  <!-- ========== MAIN VIEW ========== -->
   <div id="main-view" class="fade-in">
     <div class="container mx-auto p-4 md:p-6 max-w-7xl">
       
-      <!-- KPI Cards -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         
         <div class="bg-white p-5 rounded-xl card-shadow border-l-4 border-blue-600">
@@ -184,7 +183,6 @@
         
       </div>
 
-      <!-- Charts Section -->
       <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-6">
         
         <div class="lg:col-span-3 bg-white p-6 rounded-xl card-shadow">
@@ -213,7 +211,21 @@
         
       </div>
 
-      <!-- Data Table Section -->
+      <div class="bg-white p-6 rounded-xl card-shadow mb-6">
+        <div class="flex justify-between items-center mb-5">
+          <div>
+            <h3 class="font-semibold text-gray-800 text-lg">Timeline Durasi Gangguan per Wilayah</h3>
+            <p class="text-xs text-gray-500 mt-1">Visualisasi durasi gangguan berdasarkan tanggal dan wilayah</p>
+          </div>
+          <select id="wilayahTimelineFilter" class="text-xs bg-white border border-gray-300 px-3 py-1.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="semua">Semua Wilayah</option>
+          </select>
+        </div>
+        <div class="h-96">
+          <canvas id="timelineChart"></canvas>
+        </div>
+      </div>
+
       <section class="bg-white p-6 rounded-xl card-shadow">
         
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-5">
@@ -282,7 +294,6 @@
     </div>
   </div>
 
-  <!-- ========== DETAIL VIEW ========== -->
   <div id="detail-view" class="hidden fade-in">
     <div class="container mx-auto p-4 md:p-6 max-w-7xl">
       
@@ -332,7 +343,6 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
           
-          <!-- Informasi Gangguan -->
           <div>
             <h3 class="text-lg font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200">
               Informasi Gangguan
@@ -365,7 +375,6 @@
             </div>
           </div>
           
-          <!-- Timeline Kronologi -->
           <div>
             <div class="flex justify-between items-center mb-4 pb-2 border-b border-gray-200">
               <h3 class="text-lg font-semibold text-gray-800">Timeline Kronologi</h3>
@@ -383,15 +392,13 @@
     </div>
   </div>
 
-  <!-- ========== LOADING OVERLAY ========== -->
   <div id="loadingOverlay" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 hidden">
     <div class="bg-white p-8 rounded-xl shadow-2xl flex flex-col items-center">
-      <div class="animate-spin rounded-full h-12 w-12 border-t-3 border-b-3 border-blue-600 mb-4"></div>
+      <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-600 mb-4"></div>
       <p class="text-gray-700 font-medium">Memuat data...</p>
     </div>
   </div>
 
-  <!-- ========== NOTIFICATION TOAST ========== -->
   <div id="notificationToast" class="fixed top-4 right-4 bg-white border border-gray-200 shadow-lg p-4 rounded-xl z-50 transform translate-x-full transition-transform duration-300 min-w-72">
     <div class="flex items-center">
       <i class="fas fa-check-circle text-emerald-500 mr-3 text-xl"></i>
@@ -399,7 +406,6 @@
     </div>
   </div>
 
-  <!-- ========== JAVASCRIPT ========== -->
   <script>
     // ==================== DATA ====================
     const mockData = [
@@ -517,7 +523,7 @@
     const loadingOverlay = document.getElementById("loadingOverlay");
     const notificationToast = document.getElementById("notificationToast");
     
-    let wilayahChartInstance, penyebabChartInstance;
+    let wilayahChartInstance, penyebabChartInstance, timelineChartInstance;
     let currentPage = 1;
     const itemsPerPage = 5;
     let filteredData = [];
@@ -586,6 +592,7 @@
     function renderDashboard(data) {
       renderKPIs(data);
       renderCharts(data);
+      renderTimelineChart(data);
       renderTable(data, currentPage);
     }
 
@@ -696,6 +703,152 @@
       });
     }
 
+    function renderTimelineChart(data, selectedWilayah = "semua") {
+      let filteredChartData = selectedWilayah === "semua" 
+        ? data 
+        : data.filter(d => d.asman === selectedWilayah);
+
+      const wilayahGroups = {};
+      filteredChartData.forEach(item => {
+        if (!wilayahGroups[item.asman]) {
+          wilayahGroups[item.asman] = [];
+        }
+        wilayahGroups[item.asman].push({
+          date: new Date(item.tiketOpen),
+          durasi: item.durasiMenit || calculateDuration(item.tiketOpen, new Date()),
+          ticket: item.noTiket
+        });
+      });
+
+      Object.keys(wilayahGroups).forEach(wilayah => {
+        wilayahGroups[wilayah].sort((a, b) => a.date - b.date);
+      });
+
+      const colors = {
+        "KALSELTENG 1": "#2563eb",
+        "KALSELTENG 2": "#f59e0b",
+      };
+
+      const datasets = Object.keys(wilayahGroups).map(wilayah => ({
+        label: wilayah,
+        data: wilayahGroups[wilayah].map(item => ({
+          x: item.date,
+          y: item.durasi,
+          ticket: item.ticket
+        })),
+        borderColor: colors[wilayah] || "#6b7280",
+        backgroundColor: colors[wilayah] || "#6b7280",
+        tension: 0.3,
+        pointRadius: 6,
+        pointHoverRadius: 8,
+        borderWidth: 2
+      }));
+
+      if (timelineChartInstance) timelineChartInstance.destroy();
+
+      timelineChartInstance = new Chart(document.getElementById("timelineChart"), {
+        type: "line",
+        data: { datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'nearest',
+            intersect: false
+          },
+          plugins: {
+            legend: {
+              position: "top",
+              labels: {
+                color: "#6b7280",
+                padding: 15,
+                font: { size: 12 },
+                usePointStyle: true
+              }
+            },
+            tooltip: {
+              backgroundColor: "rgba(0, 0, 0, 0.8)",
+              titleColor: "#fff",
+              bodyColor: "#fff",
+              padding: 12,
+              cornerRadius: 8,
+              displayColors: true,
+              callbacks: {
+                title: function(context) {
+                  const date = new Date(context[0].parsed.x);
+                  return date.toLocaleDateString("id-ID", {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  });
+                },
+                label: function(context) {
+                  const durasi = context.parsed.y;
+                  const ticket = context.raw.ticket;
+                  return [
+                    `Tiket: ${ticket}`,
+                    `Durasi: ${durasi} menit`
+                  ];
+                },
+                afterLabel: function(context) {
+                  const durasi = context.parsed.y;
+                  const hours = Math.floor(durasi / 60);
+                  const minutes = durasi % 60;
+                  return `(${hours} jam ${minutes} menit)`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              type: 'time',
+              time: {
+                unit: 'day',
+                displayFormats: {
+                  day: 'dd MMM'
+                },
+                tooltipFormat: 'dd MMM yyyy HH:mm'
+              },
+              title: {
+                display: true,
+                text: 'Tanggal',
+                color: "#6b7280",
+                font: { size: 12, weight: 'bold' }
+              },
+              ticks: { 
+                color: "#6b7280", 
+                font: { size: 11 }
+              },
+              grid: { 
+                color: "rgba(0, 0, 0, 0.05)" 
+              }
+            },
+            y: {
+              beginAtZero: true,
+              title: {
+                display: true,
+                text: 'Durasi (Menit)',
+                color: "#6b7280",
+                font: { size: 12, weight: 'bold' }
+              },
+              ticks: { 
+                color: "#6b7280", 
+                font: { size: 11 },
+                callback: function(value) {
+                  return value + ' mnt';
+                }
+              },
+              grid: { 
+                color: "rgba(0, 0, 0, 0.05)" 
+              }
+            }
+          }
+        }
+      });
+    }
+
     function renderTable(data, page = 1) {
       filteredData = data;
       const tableBody = document.getElementById("dataTableBody");
@@ -705,7 +858,7 @@
       const prevPageBtn = document.getElementById("prevPage");
       const nextPageBtn = document.getElementById("nextPage");
 
-      const totalPages = Math.ceil(data.length / itemsPerPage);
+      const totalPages = Math.ceil(data.length / itemsPerPage) || 1;
       const startIndex = (page - 1) * itemsPerPage;
       const endIndex = startIndex + itemsPerPage;
       const pageData = data.slice(startIndex, endIndex);
@@ -762,9 +915,13 @@
     // ==================== FILTER FUNCTIONS ====================
     function populateFilters() {
       const asmanFilter = document.getElementById("asmanFilter");
+      const wilayahTimelineFilter = document.getElementById("wilayahTimelineFilter");
       const asmanUnik = [...new Set(mockData.map((item) => item.asman))];
+      
       asmanUnik.forEach((asman) => {
-        asmanFilter.innerHTML += `<option value="${asman}">${asman}</option>`;
+        const option = `<option value="${asman}">${asman}</option>`;
+        asmanFilter.innerHTML += option;
+        wilayahTimelineFilter.innerHTML += option;
       });
     }
 
@@ -957,6 +1114,11 @@
       // Add kronologi listener
       document.getElementById("addKronologiBtn").addEventListener("click", () => {
         showToast("Fitur tambah kronologi akan segera tersedia", "success");
+      });
+
+      // Timeline chart wilayah filter listener
+      document.getElementById("wilayahTimelineFilter").addEventListener("change", (e) => {
+        renderTimelineChart(mockData, e.target.value);
       });
     });
   </script>
