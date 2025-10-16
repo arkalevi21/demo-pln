@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pusat Komando Gangguan Jaringan PLN</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  
+  <style>
+    @import url("https://rsms.me/inter/inter.css");
+    
+    html {
+      font-family: "Inter", sans-serif;
+      scroll-behavior: smooth;
+    }
+    
+    .hidden {
+      display: none;
+    }
+    
+    #dataTableBody tr {
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    
+    #dataTableBody tr:hover {
+      background-color: rgba(37, 99, 235, 0.03);
+    }
+    
+    .fade-in {
+      animation: fadeIn 0.3s ease-in-out;
+    }
+    
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .status-badge {
+      position: relative;
+      padding-left: 1.25rem;
+    }
+    
+    .status-badge::before {
+      content: "";
+      position: absolute;
+      left: 0.5rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 50%;
+    }
+    
+    .status-active::before {
+      background-color: #f59e0b;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    
+    .status-completed::before {
+      background-color: #10b981;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { 
+        opacity: 1; 
+      }
+      50% { 
+        opacity: 0.5; 
+      }
+    }
+    
+    .pln-gradient {
+      background: linear-gradient(135deg, #005EB8 0%, #003d82 100%);
+    }
+    
+    .card-shadow {
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+    }
+    
+    .card-shadow:hover {
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+      transition: box-shadow 0.2s ease;
+    }
+  </style>
+</head>
+
+<body class="bg-gray-50 text-gray-800">
+  
+  <!-- ========== HEADER ========== -->
+  <header class="pln-gradient text-white shadow-md">
+    <div class="container mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center space-x-4">
+        <div class="bg-white p-2 rounded-lg">
+          <div class="flex items-center">
+            <div class="w-8 h-8 bg-blue-900 rounded-full flex items-center justify-center mr-1">
+              <div class="w-6 h-6 bg-white rounded-full flex items-center justify-center">
+                <div class="w-4 h-4 bg-blue-900 rounded-full"></div>
+              </div>
+            </div>
+            <span class="font-bold text-blue-900 text-xl">PLN</span>
+          </div>
+        </div>
+        
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">Pusat Komando Gangguan Jaringan</h1>
+          <p class="text-sm opacity-90">PT PLN (Persero)</p>
+        </div>
+      </div>
+      
+      <div class="text-right">
+        <p class="text-sm font-medium" id="currentDateTime"></p>
+        <p class="text-xs opacity-90">Update: <span id="lastUpdateTime">-</span></p>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========== MAIN VIEW ========== -->
+  <div id="main-view" class="fade-in">
+    <div class="container mx-auto p-4 md:p-6 max-w-7xl">
+      
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        
+        <div class="bg-white p-5 rounded-xl card-shadow border-l-4 border-blue-600">
+          <div class="flex justify-between items-start">
+            <div>
+              <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Tiket Aktif</h3>
+              <p id="kpi-tiket-aktif" class="text-3xl font-bold text-gray-900 mt-2">0</p>
+            </div>
+            <div class="bg-blue-50 p-3 rounded-lg">
+              <i class="fas fa-exclamation-circle text-blue-600 text-xl"></i>
+            </div>
+          </div>
+          <p class="text-xs text-gray-500 mt-3">Sedang ditangani</p>
+        </div>
+        
+        <div class="bg-white p-5 rounded-xl card-shadow border-l-4 border-indigo-600">
+          <div class="flex justify-between items-start">
+            <div>
+              <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Total Tiket</h3>
+              <p id="kpi-total-tiket" class="text-3xl font-bold text-gray-900 mt-2">0</p>
+            </div>
+            <div class="bg-indigo-50 p-3 rounded-lg">
+              <i class="fas fa-ticket-alt text-indigo-600 text-xl"></i>
+            </div>
+          </div>
+          <p class="text-xs text-gray-500 mt-3">Bulan ini</p>
+        </div>
+        
+        <div class="bg-white p-5 rounded-xl card-shadow border-l-4 border-amber-500">
+          <div class="flex justify-between items-start">
+            <div>
+              <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">MTTR</h3>
+              <p id="kpi-mttr" class="text-3xl font-bold text-gray-900 mt-2">0</p>
+            </div>
+            <div class="bg-amber-50 p-3 rounded-lg">
+              <i class="fas fa-clock text-amber-600 text-xl"></i>
+            </div>
+          </div>
+          <p class="text-xs text-gray-500 mt-3">Rata-rata (menit)</p>
+        </div>
+        
+        <div class="bg-white p-5 rounded-xl card-shadow border-l-4 border-emerald-600">
+          <div class="flex justify-between items-start">
+            <div>
+              <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">SLA</h3>
+              <p id="kpi-sla" class="text-3xl font-bold text-emerald-600 mt-2">0%</p>
+            </div>
+            <div class="bg-emerald-50 p-3 rounded-lg">
+              <i class="fas fa-chart-line text-emerald-600 text-xl"></i>
+            </div>
+          </div>
+          <p class="text-xs text-gray-500 mt-3">Realisasi bulan ini</p>
+        </div>
+        
+      </div>
+
+      <!-- Charts Section -->
+      <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-6">
+        
+        <div class="lg:col-span-3 bg-white p-6 rounded-xl card-shadow">
+          <div class="flex justify-between items-center mb-5">
+            <h3 class="font-semibold text-gray-800 text-lg">Gangguan per Wilayah</h3>
+            <div class="flex gap-2">
+              <button class="text-xs bg-white border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-lg transition-colors font-medium text-gray-700" data-chart-filter="week">
+                Minggu Ini
+              </button>
+              <button class="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg transition-colors font-medium" data-chart-filter="month">
+                Bulan Ini
+              </button>
+            </div>
+          </div>
+          <div class="h-80">
+            <canvas id="wilayahChart"></canvas>
+          </div>
+        </div>
+        
+        <div class="lg:col-span-2 bg-white p-6 rounded-xl card-shadow">
+          <h3 class="font-semibold text-gray-800 mb-5 text-lg">Kategori Penyebab</h3>
+          <div class="h-80">
+            <canvas id="penyebabChart"></canvas>
+          </div>
+        </div>
+        
+      </div>
+
+      <!-- Data Table Section -->
+      <section class="bg-white p-6 rounded-xl card-shadow">
+        
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-5">
+          <h2 class="text-xl font-semibold text-gray-800">Laporan Gangguan Jaringan</h2>
+          <div class="flex gap-2 mt-3 md:mt-0">
+            <button id="exportBtn" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium py-2 px-4 rounded-lg transition-colors flex items-center">
+              <i class="fas fa-download mr-2 text-xs"></i> Ekspor
+            </button>
+            <button id="refreshBtn" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium py-2 px-4 rounded-lg transition-colors flex items-center">
+              <i class="fas fa-sync-alt mr-2 text-xs"></i> Refresh
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
+          <select id="asmanFilter" class="bg-white border border-gray-300 rounded-lg py-2.5 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm">
+            <option value="semua">Semua Wilayah</option>
+          </select>
+          
+          <select id="statusFilter" class="bg-white border border-gray-300 rounded-lg py-2.5 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm">
+            <option value="semua">Semua Status</option>
+            <option value="Aktif">Aktif</option>
+            <option value="Selesai">Selesai</option>
+          </select>
+          
+          <input type="text" id="searchFilter" placeholder="Cari tiket, SID, atau service..." class="bg-white border border-gray-300 rounded-lg py-2.5 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
+        </div>
+
+        <div class="overflow-x-auto rounded-lg border border-gray-200">
+          <table class="w-full text-sm text-left text-gray-700">
+            <thead class="text-xs text-gray-600 uppercase bg-gray-50 border-b border-gray-200">
+              <tr>
+                <th class="px-4 py-3.5 font-semibold">No Tiket</th>
+                <th class="px-4 py-3.5 font-semibold">Nama Service</th>
+                <th class="px-4 py-3.5 font-semibold">Wilayah</th>
+                <th class="px-4 py-3.5 font-semibold">Tiket Open</th>
+                <th class="px-4 py-3.5 font-semibold">Durasi</th>
+                <th class="px-4 py-3.5 font-semibold">Status</th>
+                <th class="px-4 py-3.5 font-semibold">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="dataTableBody"></tbody>
+          </table>
+          
+          <p id="no-data-message" class="text-center py-12 text-gray-500 hidden">
+            <i class="fas fa-inbox text-4xl text-gray-300 mb-3"></i>
+            <br/>Data tidak ditemukan
+          </p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row justify-between items-center mt-5 text-sm text-gray-600 gap-3">
+          <div id="tableInfo">Menampilkan 0 dari 0 data</div>
+          <div class="flex items-center gap-2">
+            <button id="prevPage" class="bg-white border border-gray-300 hover:bg-gray-50 px-3 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors" disabled>
+              <i class="fas fa-chevron-left text-xs"></i>
+            </button>
+            <span id="pageInfo" class="px-3 py-2 font-medium">Hal. 1 dari 1</span>
+            <button id="nextPage" class="bg-white border border-gray-300 hover:bg-gray-50 px-3 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors" disabled>
+              <i class="fas fa-chevron-right text-xs"></i>
+            </button>
+          </div>
+        </div>
+        
+      </section>
+      
+    </div>
+  </div>
+
+  <!-- ========== DETAIL VIEW ========== -->
+  <div id="detail-view" class="hidden fade-in">
+    <div class="container mx-auto p-4 md:p-6 max-w-7xl">
+      
+      <button id="backButton" class="mb-6 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium py-2.5 px-4 rounded-lg transition-colors inline-flex items-center">
+        <i class="fas fa-arrow-left mr-2 text-sm"></i> Kembali
+      </button>
+
+      <div class="bg-white p-6 rounded-xl card-shadow">
+        
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 border-b border-gray-200 pb-5">
+          <div>
+            <h2 class="text-2xl font-bold text-gray-800">
+              Tiket: <span id="detail-no-tiket" class="text-blue-600"></span>
+            </h2>
+            <p class="text-gray-600 mt-1" id="detail-nama-service"></p>
+          </div>
+          <span id="detail-status" class="mt-3 md:mt-0 text-sm font-semibold px-4 py-2 rounded-lg"></span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+          
+          <div class="bg-gray-50 p-5 rounded-xl border border-gray-200">
+            <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Durasi Total</h4>
+            <p class="text-3xl font-bold text-gray-800">
+              <span id="detail-durasi-total"></span> 
+              <span class="text-lg font-normal text-gray-500">menit</span>
+            </p>
+          </div>
+          
+          <div class="bg-amber-50 p-5 rounded-xl border border-amber-200">
+            <h4 class="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-2">Stop Clock</h4>
+            <p class="text-3xl font-bold text-amber-700">
+              <span id="detail-durasi-sc"></span> 
+              <span class="text-lg font-normal text-amber-600">menit</span>
+            </p>
+          </div>
+          
+          <div class="bg-emerald-50 p-5 rounded-xl border border-emerald-200">
+            <h4 class="text-xs font-semibold text-emerald-700 uppercase tracking-wide mb-2">Terhitung SLA</h4>
+            <p class="text-3xl font-bold text-emerald-700">
+              <span id="detail-durasi-sla"></span> 
+              <span class="text-lg font-normal text-emerald-600">menit</span>
+            </p>
+          </div>
+          
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          
+          <!-- Informasi Gangguan -->
+          <div>
+            <h3 class="text-lg font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200">
+              Informasi Gangguan
+            </h3>
+            <div class="space-y-4 text-sm">
+              <div class="flex">
+                <strong class="text-gray-500 w-32 flex-shrink-0">Penyebab</strong>
+                <span id="detail-penyebab" class="text-gray-800 font-medium"></span>
+              </div>
+              <div class="flex">
+                <strong class="text-gray-500 w-32 flex-shrink-0">Action</strong>
+                <span id="detail-action" class="text-gray-800"></span>
+              </div>
+              <div class="flex">
+                <strong class="text-gray-500 w-32 flex-shrink-0">Produk</strong>
+                <span id="detail-produk" class="text-gray-800"></span>
+              </div>
+              <div class="flex">
+                <strong class="text-gray-500 w-32 flex-shrink-0">Wilayah</strong>
+                <span id="detail-asman" class="text-gray-800"></span>
+              </div>
+              <div class="flex">
+                <strong class="text-gray-500 w-32 flex-shrink-0">SC Reason</strong>
+                <span id="detail-sc-reason" class="text-gray-800"></span>
+              </div>
+              <div class="flex">
+                <strong class="text-gray-500 w-32 flex-shrink-0">SLA</strong>
+                <span id="detail-sla" class="text-gray-800 font-semibold"></span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Timeline Kronologi -->
+          <div>
+            <div class="flex justify-between items-center mb-4 pb-2 border-b border-gray-200">
+              <h3 class="text-lg font-semibold text-gray-800">Timeline Kronologi</h3>
+              <button id="addKronologiBtn" class="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg transition-colors font-medium">
+                <i class="fas fa-plus mr-1"></i> Tambah
+              </button>
+            </div>
+            <ol id="detail-kronologi" class="relative border-l-2 border-gray-200 space-y-6 ml-3"></ol>
+          </div>
+          
+        </div>
+        
+      </div>
+      
+    </div>
+  </div>
+
+  <!-- ========== LOADING OVERLAY ========== -->
+  <div id="loadingOverlay" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 hidden">
+    <div class="bg-white p-8 rounded-xl shadow-2xl flex flex-col items-center">
+      <div class="animate-spin rounded-full h-12 w-12 border-t-3 border-b-3 border-blue-600 mb-4"></div>
+      <p class="text-gray-700 font-medium">Memuat data...</p>
+    </div>
+  </div>
+
+  <!-- ========== NOTIFICATION TOAST ========== -->
+  <div id="notificationToast" class="fixed top-4 right-4 bg-white border border-gray-200 shadow-lg p-4 rounded-xl z-50 transform translate-x-full transition-transform duration-300 min-w-72">
+    <div class="flex items-center">
+      <i class="fas fa-check-circle text-emerald-500 mr-3 text-xl"></i>
+      <span id="toastMessage" class="text-gray-800 font-medium">Operasi berhasil</span>
+    </div>
+  </div>
+
+  <!-- ========== JAVASCRIPT ========== -->
+  <script>
+    // ==================== DATA ====================
+    const mockData = [
+      {
+        noTiket: "EM23PJ5D",
+        namaService: "[UIW KSKT - UP2D] DCC KSKT",
+        sid: "1000025059",
+        produk: "IP VPN SCADA",
+        asman: "KALSELTENG 1",
+        tiketOpen: "2025-02-01T15:39:00",
+        tiketClose: "2025-02-01T17:42:00",
+        durasiMenit: 123,
+        jenisGangguan: "PERANGKAT",
+        penyebab: "Gangguan Router",
+        action: "Restart perangkat router",
+        status: "Selesai",
+        sla: 99.9,
+        stopClock: { durasi: 0, reason: "-" },
+        kronologi: [
+          { time: "15:39", event: "Tiket Open" },
+          { time: "15:45", event: "Pengecekan oleh NOC" },
+          { time: "17:30", event: "Perangkat di-restart oleh tim lapangan" },
+          { time: "17:42", event: "Link normal, tiket close" }
+        ]
+      },
+      {
+        noTiket: "EM23AZ6M",
+        namaService: "[UID KSKT - UP2D] -RCL BUNTOI",
+        sid: "111202017836",
+        produk: "METRONET",
+        asman: "KALSELTENG 1",
+        tiketOpen: "2025-02-02T03:30:00",
+        tiketClose: "2025-02-02T18:48:00",
+        durasiMenit: 918,
+        jenisGangguan: "KABEL",
+        penyebab: "Putus Kabel FO",
+        action: "Penyambungan kabel FO",
+        status: "Selesai",
+        sla: 99.5,
+        stopClock: { durasi: 98, reason: "Kendala akses medan belum bisa dilewati" },
+        kronologi: [
+          { time: "04:30", event: "Tiket open" },
+          { time: "07:30", event: "Hasil OTDR menunjukan putus di 11.3km" },
+          { time: "12:19", event: "SC START: Mobil tim terjebak di jalan becek" },
+          { time: "13:57", event: "SC STOP: Tim berhasil lewat" },
+          { time: "17:50", event: "Proses penyambungan kabel" },
+          { time: "18:48", event: "Link normal, tiket close" }
+        ]
+      },
+      {
+        noTiket: "XYZ00124",
+        namaService: "ATM Center Sampit",
+        sid: "1000GHIJKL",
+        produk: "IP VPN",
+        asman: "KALSELTENG 2",
+        tiketOpen: "2025-02-06T10:00:00",
+        tiketClose: null,
+        durasiMenit: 0,
+        jenisGangguan: "LISTRIK",
+        penyebab: "Power Down",
+        action: "Menunggu genset diaktifkan",
+        status: "Aktif",
+        sla: 99.8,
+        stopClock: { durasi: 0, reason: "-" },
+        kronologi: [
+          { time: "10:00", event: "Tiket Open, terindikasi power down" },
+          { time: "10:15", event: "Koordinasi dengan teknisi gedung" }
+        ]
+      },
+      {
+        noTiket: "EM24K5HP",
+        namaService: "[UIW KSKT] - RAYON MUARA TEWEH",
+        sid: "1000120415",
+        produk: "IP VPN",
+        asman: "KALSELTENG 1",
+        tiketOpen: "2025-02-25T11:30:00",
+        tiketClose: "2025-02-25T15:27:00",
+        durasiMenit: 237,
+        jenisGangguan: "PERANGKAT",
+        penyebab: "Gangguan Modul SFP",
+        action: "Perbaikan modul SFP",
+        status: "Selesai",
+        sla: 99.9,
+        stopClock: { durasi: 0, reason: "-" },
+        kronologi: [
+          { time: "11:30", event: "Tiket Open" },
+          { time: "15:27", event: "Link normal, tiket close" }
+        ]
+      },
+      {
+        noTiket: "XYZ00123",
+        namaService: "Kantor Cabang Palangkaraya",
+        sid: "1000ABCDEF",
+        produk: "METRONET",
+        asman: "KALSELTENG 2",
+        tiketOpen: "2025-02-05T08:00:00",
+        tiketClose: "2025-02-05T18:45:00",
+        durasiMenit: 645,
+        jenisGangguan: "KABEL",
+        penyebab: "Putus Kabel FO",
+        action: "Penyambungan kabel FO",
+        status: "Selesai",
+        sla: 99.6,
+        stopClock: { durasi: 0, reason: "-" },
+        kronologi: [
+          { time: "08:00", event: "Tiket Open" },
+          { time: "18:45", event: "Link normal, tiket close" }
+        ]
+      }
+    ];
+
+    // ==================== VARIABLES ====================
+    const mainView = document.getElementById("main-view");
+    const detailView = document.getElementById("detail-view");
+    const loadingOverlay = document.getElementById("loadingOverlay");
+    const notificationToast = document.getElementById("notificationToast");
+    
+    let wilayahChartInstance, penyebabChartInstance;
+    let currentPage = 1;
+    const itemsPerPage = 5;
+    let filteredData = [];
+
+    // ==================== NAVIGATION FUNCTIONS ====================
+    function showMainView() {
+      mainView.classList.remove("hidden");
+      detailView.classList.add("hidden");
+      window.scrollTo(0, 0);
+    }
+
+    function showDetailView(ticketId) {
+      const ticket = mockData.find((t) => t.noTiket === ticketId);
+      if (!ticket) return;
+      
+      populateDetailView(ticket);
+      mainView.classList.add("hidden");
+      detailView.classList.remove("hidden");
+      window.scrollTo(0, 0);
+    }
+
+    // ==================== DETAIL VIEW FUNCTIONS ====================
+    function populateDetailView(ticket) {
+      document.getElementById("detail-no-tiket").textContent = ticket.noTiket;
+      document.getElementById("detail-nama-service").textContent = ticket.namaService;
+
+      const statusEl = document.getElementById("detail-status");
+      statusEl.textContent = ticket.status;
+      statusEl.className = "mt-3 md:mt-0 text-sm font-semibold px-4 py-2 rounded-lg " +
+        (ticket.status === "Selesai"
+          ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+          : "bg-amber-100 text-amber-800 border border-amber-200");
+
+      const durasiTotal = ticket.durasiMenit || calculateDuration(ticket.tiketOpen, new Date());
+      document.getElementById("detail-durasi-total").textContent = durasiTotal;
+      document.getElementById("detail-durasi-sc").textContent = ticket.stopClock.durasi;
+      document.getElementById("detail-durasi-sla").textContent = durasiTotal - ticket.stopClock.durasi;
+
+      document.getElementById("detail-penyebab").textContent = ticket.penyebab;
+      document.getElementById("detail-action").textContent = ticket.action;
+      document.getElementById("detail-produk").textContent = ticket.produk;
+      document.getElementById("detail-asman").textContent = ticket.asman;
+      document.getElementById("detail-sc-reason").textContent = ticket.stopClock.reason;
+      document.getElementById("detail-sla").textContent = `${ticket.sla}%`;
+
+      const kronologiContainer = document.getElementById("detail-kronologi");
+      kronologiContainer.innerHTML = "";
+      
+      ticket.kronologi.forEach((k) => {
+        const isSC = k.event.toLowerCase().includes("sc start") || k.event.toLowerCase().includes("sc stop");
+        const item = `
+          <li class="ml-6">
+            <span class="absolute flex items-center justify-center w-8 h-8 ${
+              isSC ? "bg-amber-100 border-2 border-amber-400" : "bg-blue-100 border-2 border-blue-400"
+            } rounded-full -left-4">
+              <i class="${isSC ? "fas fa-pause text-amber-600" : "fas fa-check text-blue-600"} text-sm"></i>
+            </span>
+            <h3 class="mb-1 text-sm font-semibold text-gray-800">${k.event}</h3>
+            <time class="block mb-2 text-xs font-normal text-gray-500">${k.time} WITA</time>
+          </li>`;
+        kronologiContainer.innerHTML += item;
+      });
+    }
+
+    // ==================== DASHBOARD RENDER FUNCTIONS ====================
+    function renderDashboard(data) {
+      renderKPIs(data);
+      renderCharts(data);
+      renderTable(data, currentPage);
+    }
+
+    function renderKPIs(data) {
+      const tiketAktif = data.filter((d) => d.status === "Aktif").length;
+      const totalTiket = data.length;
+      
+      const tiketSelesai = data.filter((d) => d.status === "Selesai" && d.durasiMenit > 0);
+      const totalDurasi = tiketSelesai.reduce((sum, d) => sum + d.durasiMenit, 0);
+      const mttr = tiketSelesai.length > 0 ? (totalDurasi / tiketSelesai.length).toFixed(0) : 0;
+      
+      const totalSla = data.reduce((sum, d) => sum + d.sla, 0);
+      const avgSla = data.length > 0 ? (totalSla / data.length).toFixed(1) : 0;
+
+      document.getElementById("kpi-tiket-aktif").textContent = tiketAktif;
+      document.getElementById("kpi-total-tiket").textContent = totalTiket;
+      document.getElementById("kpi-mttr").textContent = mttr;
+      document.getElementById("kpi-sla").textContent = `${avgSla}%`;
+    }
+
+    function renderCharts(data) {
+      const wilayahCounts = data.reduce((acc, i) => {
+        acc[i.asman] = (acc[i.asman] || 0) + 1;
+        return acc;
+      }, {});
+      
+      const penyebabCounts = data.reduce((acc, i) => {
+        acc[i.jenisGangguan] = (acc[i.jenisGangguan] || 0) + 1;
+        return acc;
+      }, {});
+
+      if (wilayahChartInstance) wilayahChartInstance.destroy();
+      if (penyebabChartInstance) penyebabChartInstance.destroy();
+
+      // Bar Chart - Wilayah
+      wilayahChartInstance = new Chart(document.getElementById("wilayahChart"), {
+        type: "bar",
+        data: {
+          labels: Object.keys(wilayahCounts),
+          datasets: [{
+            data: Object.values(wilayahCounts),
+            backgroundColor: "#2563eb",
+            borderRadius: 6,
+            borderSkipped: false
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: "rgba(0, 0, 0, 0.8)",
+              titleColor: "#fff",
+              bodyColor: "#fff",
+              padding: 12,
+              cornerRadius: 8,
+              displayColors: false
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { color: "#6b7280", font: { size: 11 } },
+              grid: { color: "rgba(0, 0, 0, 0.05)" }
+            },
+            x: {
+              ticks: { color: "#6b7280", font: { size: 11 } },
+              grid: { display: false }
+            }
+          }
+        }
+      });
+
+      // Doughnut Chart - Penyebab
+      penyebabChartInstance = new Chart(document.getElementById("penyebabChart"), {
+        type: "doughnut",
+        data: {
+          labels: Object.keys(penyebabCounts),
+          datasets: [{
+            data: Object.values(penyebabCounts),
+            backgroundColor: ["#2563eb", "#f59e0b", "#10b981", "#8b5cf6"],
+            borderColor: "#fff",
+            borderWidth: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: { 
+                color: "#6b7280",
+                padding: 15,
+                font: { size: 11 }
+              }
+            },
+            tooltip: {
+              backgroundColor: "rgba(0, 0, 0, 0.8)",
+              titleColor: "#fff",
+              bodyColor: "#fff",
+              padding: 12,
+              cornerRadius: 8
+            }
+          }
+        }
+      });
+    }
+
+    function renderTable(data, page = 1) {
+      filteredData = data;
+      const tableBody = document.getElementById("dataTableBody");
+      const noDataMessage = document.getElementById("no-data-message");
+      const tableInfo = document.getElementById("tableInfo");
+      const pageInfo = document.getElementById("pageInfo");
+      const prevPageBtn = document.getElementById("prevPage");
+      const nextPageBtn = document.getElementById("nextPage");
+
+      const totalPages = Math.ceil(data.length / itemsPerPage);
+      const startIndex = (page - 1) * itemsPerPage;
+      const endIndex = startIndex + itemsPerPage;
+      const pageData = data.slice(startIndex, endIndex);
+
+      tableBody.innerHTML = "";
+      noDataMessage.classList.toggle("hidden", data.length > 0);
+      tableInfo.textContent = `Menampilkan ${pageData.length} dari ${data.length} data`;
+      pageInfo.textContent = `Hal. ${page} dari ${totalPages}`;
+
+      prevPageBtn.disabled = page <= 1;
+      nextPageBtn.disabled = page >= totalPages;
+
+      pageData.forEach((item) => {
+        const row = document.createElement("tr");
+        row.className = "border-b border-gray-100 hover:bg-blue-50 transition-colors";
+        row.dataset.ticketId = item.noTiket;
+
+        const durasi = item.status === "Selesai" 
+          ? item.durasiMenit 
+          : calculateDuration(item.tiketOpen, new Date());
+
+        row.innerHTML = `
+          <td class="px-4 py-3.5 font-semibold text-gray-900">${item.noTiket}</td>
+          <td class="px-4 py-3.5 text-gray-700">${item.namaService}</td>
+          <td class="px-4 py-3.5 text-gray-700">${item.asman}</td>
+          <td class="px-4 py-3.5 text-gray-600 text-xs">${new Date(item.tiketOpen).toLocaleString("id-ID", { 
+            day: '2-digit', 
+            month: 'short', 
+            year: 'numeric',
+            hour: '2-digit', 
+            minute: '2-digit' 
+          })}</td>
+          <td class="px-4 py-3.5 text-gray-700 font-medium">${durasi} mnt</td>
+          <td class="px-4 py-3.5">
+            <span class="status-badge ${
+              item.status === "Selesai" ? "status-completed" : "status-active"
+            } px-3 py-1 text-xs font-semibold rounded-full ${
+              item.status === "Selesai" 
+                ? "bg-emerald-100 text-emerald-700" 
+                : "bg-amber-100 text-amber-700"
+            }">
+              ${item.status}
+            </span>
+          </td>
+          <td class="px-4 py-3.5">
+            <button class="view-detail-btn text-blue-600 hover:text-blue-800 transition-colors" data-ticket-id="${item.noTiket}">
+              <i class="fas fa-eye"></i>
+            </button>
+          </td>`;
+        tableBody.appendChild(row);
+      });
+    }
+
+    // ==================== FILTER FUNCTIONS ====================
+    function populateFilters() {
+      const asmanFilter = document.getElementById("asmanFilter");
+      const asmanUnik = [...new Set(mockData.map((item) => item.asman))];
+      asmanUnik.forEach((asman) => {
+        asmanFilter.innerHTML += `<option value="${asman}">${asman}</option>`;
+      });
+    }
+
+    function filterAndRender() {
+      const asman = document.getElementById("asmanFilter").value;
+      const status = document.getElementById("statusFilter").value;
+      const search = document.getElementById("searchFilter").value.toLowerCase();
+
+      let filtered = mockData;
+
+      if (asman !== "semua") {
+        filtered = filtered.filter((d) => d.asman === asman);
+      }
+      if (status !== "semua") {
+        filtered = filtered.filter((d) => d.status === status);
+      }
+      if (search) {
+        filtered = filtered.filter((d) =>
+          d.noTiket.toLowerCase().includes(search) ||
+          d.sid.toLowerCase().includes(search) ||
+          d.namaService.toLowerCase().includes(search)
+        );
+      }
+
+      currentPage = 1;
+      renderTable(filtered, currentPage);
+    }
+
+    // ==================== UTILITY FUNCTIONS ====================
+    function calculateDuration(start, end) {
+      const diffMs = end - new Date(start);
+      return Math.floor(diffMs / (1000 * 60));
+    }
+
+    function showLoading() {
+      loadingOverlay.classList.remove("hidden");
+    }
+
+    function hideLoading() {
+      loadingOverlay.classList.add("hidden");
+    }
+
+    function showToast(message, type = "success") {
+      const toast = document.getElementById("notificationToast");
+      const toastMessage = document.getElementById("toastMessage");
+
+      toastMessage.textContent = message;
+
+      if (type === "error") {
+        toast.querySelector("i").className = "fas fa-exclamation-circle text-red-500 mr-3 text-xl";
+        toast.classList.add("border-red-200");
+        toast.classList.remove("border-gray-200");
+      } else {
+        toast.querySelector("i").className = "fas fa-check-circle text-emerald-500 mr-3 text-xl";
+        toast.classList.add("border-gray-200");
+        toast.classList.remove("border-red-200");
+      }
+
+      toast.classList.remove("translate-x-full");
+
+      setTimeout(() => {
+        toast.classList.add("translate-x-full");
+      }, 3000);
+    }
+
+    function updateDateTime() {
+      const now = new Date();
+      document.getElementById("currentDateTime").textContent = now.toLocaleString("id-ID", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+
+      document.getElementById("lastUpdateTime").textContent = now.toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+
+    function exportToCSV() {
+      let csvContent = "No Tiket,Nama Service,SID,Produk,Wilayah,Tiket Open,Tiket Close,Durasi (Menit),Jenis Gangguan,Penyebab,Action,Status,SLA\n";
+
+      filteredData.forEach((item) => {
+        const row = [
+          item.noTiket,
+          `"${item.namaService}"`,
+          item.sid,
+          item.produk,
+          item.asman,
+          new Date(item.tiketOpen).toLocaleString("id-ID"),
+          item.tiketClose ? new Date(item.tiketClose).toLocaleString("id-ID") : "-",
+          item.durasiMenit || calculateDuration(item.tiketOpen, new Date()),
+          item.jenisGangguan,
+          `"${item.penyebab}"`,
+          `"${item.action}"`,
+          item.status,
+          item.sla
+        ];
+        csvContent += row.join(",") + "\n";
+      });
+
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `laporan_gangguan_${new Date().toISOString().split("T")[0]}.csv`);
+      link.style.visibility = "hidden";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      showToast("Data berhasil diekspor", "success");
+    }
+
+    // ==================== EVENT LISTENERS ====================
+    document.addEventListener("DOMContentLoaded", () => {
+      // Initialize
+      populateFilters();
+      renderDashboard(mockData);
+      updateDateTime();
+      setInterval(updateDateTime, 60000);
+
+      // Filter listeners
+      document.getElementById("asmanFilter").addEventListener("change", filterAndRender);
+      document.getElementById("statusFilter").addEventListener("change", filterAndRender);
+      document.getElementById("searchFilter").addEventListener("input", filterAndRender);
+
+      // Navigation listeners
+      document.getElementById("backButton").addEventListener("click", showMainView);
+
+      // Table click listener
+      document.getElementById("dataTableBody").addEventListener("click", (e) => {
+        const viewDetailBtn = e.target.closest(".view-detail-btn");
+        const row = e.target.closest("tr");
+
+        if (viewDetailBtn && viewDetailBtn.dataset.ticketId) {
+          showDetailView(viewDetailBtn.dataset.ticketId);
+        } else if (row && row.dataset.ticketId) {
+          showDetailView(row.dataset.ticketId);
+        }
+      });
+
+      // Pagination listeners
+      document.getElementById("prevPage").addEventListener("click", () => {
+        if (currentPage > 1) {
+          currentPage--;
+          renderTable(filteredData, currentPage);
+        }
+      });
+
+      document.getElementById("nextPage").addEventListener("click", () => {
+        const totalPages = Math.ceil(filteredData.length / itemsPerPage);
+        if (currentPage < totalPages) {
+          currentPage++;
+          renderTable(filteredData, currentPage);
+        }
+      });
+
+      // Action button listeners
+      document.getElementById("refreshBtn").addEventListener("click", () => {
+        showLoading();
+        setTimeout(() => {
+          renderDashboard(mockData);
+          hideLoading();
+          showToast("Data berhasil diperbarui", "success");
+        }, 1000);
+      });
+
+      document.getElementById("exportBtn").addEventListener("click", exportToCSV);
+
+      // Chart filter listeners
+      document.querySelectorAll("[data-chart-filter]").forEach((button) => {
+        button.addEventListener("click", function () {
+          document.querySelectorAll("[data-chart-filter]").forEach((btn) => {
+            btn.classList.remove("bg-blue-600", "text-white");
+            btn.classList.add("bg-white", "border", "border-gray-300", "text-gray-700");
+          });
+
+          this.classList.remove("bg-white", "border", "border-gray-300", "text-gray-700");
+          this.classList.add("bg-blue-600", "text-white");
+
+          const period = this.dataset.chartFilter === "week" ? "minggu ini" : "bulan ini";
+          showToast(`Menampilkan data ${period}`, "success");
+        });
+      });
+
+      // Add kronologi listener
+      document.getElementById("addKronologiBtn").addEventListener("click", () => {
+        showToast("Fitur tambah kronologi akan segera tersedia", "success");
+      });
+    });
+  </script>
+
+</body>
+</html>
